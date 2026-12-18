@@ -1,4 +1,4 @@
-// Last AI Review: 2026-12-18T08:23:07.398-08:00
+// Last AI Review: 2026-12-18T08:29:14.877-08:00
 
 'use client';
 
@@ -14,20 +14,18 @@ import { getSocket } from '../lib/socket';
 import type { ChatMessage } from '../store/slices/chatSlice';
 
 /**
- * Chat component that facilitates real-time communication between users in a shared whiteboard session.
- * It manages the WebSocket lifecycle, message history, and the user interface for sending/receiving messages.
+ * The primary Chat component that facilitates real-time communication within a whiteboard room.
+ * It coordinates with the Redux store for state management and Socket.io for live data transmission.
  */
 export default function Chat() {
   const dispatch = useAppDispatch();
-  
-  // Extract state from Redux store
   const { messages, username, isConnected } = useAppSelector((state) => state.chat);
   const { roomId, userId } = useAppSelector((state) => state.whiteboard);
   const { user: authUser, token } = useAppSelector((state) => state.auth);
   
   /** 
-   * Determine the identity of the current user based on authentication 
-   * or temporary whiteboard session values.
+   * Determines the user's display identity and unique ID.
+   * Priority is given to authenticated user data over temporary session data.
    */
   const displayUsername = authUser?.username || username;
   const currentUserId = authUser?.id || userId || 'unknown';
@@ -39,37 +37,34 @@ export default function Chat() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   /**
-   * Triggers a smooth scroll to the bottom of the chat container
-   * to ensure the most recent message is visible.
+   * Executes a smooth scroll operation to ensure the latest message is visible.
    */
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
   /**
-   * Monitor the messages array and scroll to bottom on every update.
+   * Triggers the scroll-to-bottom logic whenever the messages collection changes.
    */
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
 
   /**
-   * Manages the WebSocket connection lifecycle for the chat room.
-   * Handles room joining, message synchronization, and real-time event listeners.
+   * Manages the lifecycle of the socket connection for chat-specific events.
+   * Sets up listeners for message synchronization and connection status updates.
    */
   useEffect(() => {
     if (!roomId) return;
 
     const socket = getSocket();
 
-    /** Emits the join event for the specific room if the socket is ready. */
     const joinChatRoom = () => {
       if (socket.connected && roomId) {
         socket.emit('join-chat-room', roomId);
       }
     };
 
-    // Socket Event Handlers
     socket.on('connect', () => {
       dispatch(setChatConnected(true));
       joinChatRoom();
@@ -91,12 +86,10 @@ export default function Chat() {
       console.error('Chat error:', error);
     });
 
-    // Check immediate connection state
     if (socket.connected) {
       joinChatRoom();
     }
 
-    // Cleanup: Unregister listeners and inform server of room departure
     return () => {
       socket.off('connect');
       socket.off('disconnect');
@@ -110,7 +103,9 @@ export default function Chat() {
   }, [roomId, dispatch]);
 
   /**
-   * Transmits the message to the server via WebSocket and clears the input field.
+   * Handles the submission of a new message.
+   * Prevents empty submissions and ensures the socket connection is active.
+   * 
    * @param e - The form submission event.
    */
   const handleSendMessage = (e: React.FormEvent) => {
@@ -132,9 +127,11 @@ export default function Chat() {
   };
 
   /**
-   * Converts a date source into a relative time string for the chat UI.
-   * @param timestamp - Date or ISO string indicating when the message was sent.
-   * @returns A formatted string such as 'Just now', '5m ago', or a full date.
+   * Formats a message timestamp into a readable relative format (e.g., "5m ago").
+   * Falls back to a localized date string for older messages.
+   * 
+   * @param timestamp - The raw date or ISO string to format.
+   * @returns A user-friendly time description.
    */
   const formatTimestamp = (timestamp: Date | string) => {
     const date = typeof timestamp === 'string' ? new Date(timestamp) : timestamp;
@@ -154,7 +151,6 @@ export default function Chat() {
     });
   };
 
-  // Render floating toggle button when chat is minimized
   if (!isOpen) {
     return (
       <button
@@ -172,7 +168,7 @@ export default function Chat() {
       className="fixed bottom-4 right-4 z-50 w-80 h-96 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 flex flex-col"
       data-chat-container="true"
     >
-      {/* Header: Displays status and provides close control */}
+      {/* Header with Connection Status */}
       <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
         <div className="flex items-center gap-2">
           <div
@@ -190,7 +186,7 @@ export default function Chat() {
         </button>
       </div>
 
-      {/* Message Feed: Scrollable container for chat history */}
+      {/* Message History Area */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         {messages.length === 0 ? (
           <div className="text-center text-gray-500 dark:text-gray-400 text-sm py-8">
@@ -231,7 +227,7 @@ export default function Chat() {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input Form: Interface for typing and sending messages */}
+      {/* Message Input Controls */}
       <form onSubmit={handleSendMessage} className="p-4 border-t border-gray-200 dark:border-gray-700">
         <div className="flex gap-2">
           <input
