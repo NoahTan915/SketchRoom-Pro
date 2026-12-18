@@ -12,63 +12,54 @@ import { getSocket } from '../lib/socket';
 import type { ChatMessage } from '../store/slices/chatSlice';
 
 /**
- * Chat Component
- * 
- * Manages real-time messaging using Socket.io, integrating with Redux for message history
- * and whiteboard session context. Supports auto-scrolling and relative timestamping.
+ * Chat component providing real-time messaging capabilities within a specific room.
+ * Manages socket connections, message history, and UI states for the chat overlay.
  */
 export default function Chat() {
   const dispatch = useAppDispatch();
-  
-  // -- Selectors from Redux store --
   const { messages, username, isConnected } = useAppSelector((state) => state.chat);
   const { roomId, userId } = useAppSelector((state) => state.whiteboard);
   const { user: authUser, token } = useAppSelector((state) => state.auth);
   
-  // -- UI State and Refs --
-  const [inputMessage, setInputMessage] = useState('');
-  const [isOpen, setIsOpen] = useState(true);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  // Derive identity based on authentication or session-based guest info
+  /** Resolve the active user identity from either auth state or whiteboard session */
   const displayUsername = authUser?.username || username;
   const currentUserId = authUser?.id || userId || 'unknown';
 
+  const [inputMessage, setInputMessage] = useState('');
+  const [isOpen, setIsOpen] = useState(true);
+  
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
   /**
-   * Triggers a smooth scroll to the bottom of the message container
-   * to ensure the latest conversation is always visible.
+   * Smoothly scrolls the message container to the latest message.
    */
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
   /**
-   * Effect: Automatically scrolls to the bottom whenever the messages array updates.
+   * Automatically scroll down whenever the messages array is updated.
    */
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
 
   /**
-   * Effect: Handles Socket.io lifecycle, including joining rooms, 
-   * event registration, and cleanup on unmount.
+   * Handles the lifecycle of the socket connection for the chat room.
+   * Includes event listeners for connection status, message history, and real-time updates.
    */
   useEffect(() => {
     if (!roomId) return;
 
     const socket = getSocket();
 
-    /**
-     * Emits a request to join the specific chat room associated with the whiteboard.
-     */
     const joinChatRoom = () => {
       if (socket.connected && roomId) {
         socket.emit('join-chat-room', roomId);
       }
     };
 
-    // Socket Event Listeners
     socket.on('connect', () => {
       dispatch(setChatConnected(true));
       joinChatRoom();
@@ -90,7 +81,6 @@ export default function Chat() {
       console.error('Chat error:', error);
     });
 
-    // Check connectivity for immediate room joining
     if (socket.connected) {
       joinChatRoom();
     }
@@ -108,19 +98,21 @@ export default function Chat() {
   }, [roomId, dispatch]);
 
   /**
-   * Sends the typed message to the server via socket and resets the local input state.
-   * @param e - The form submission event
+   * Dispatches the current message to the server and resets the local input state.
+   * @param e - Form event from the message input submission.
    */
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputMessage.trim() || !roomId || !isConnected) return;
+    const trimmedMsg = inputMessage.trim();
+    
+    if (!trimmedMsg || !roomId || !isConnected) return;
 
     const socket = getSocket(token);
     socket.emit('send-message', {
       roomId,
-      userId: authUser?.id || userId || 'unknown',
+      userId: currentUserId,
       username: displayUsername,
-      message: inputMessage.trim(),
+      message: trimmedMsg,
     });
 
     setInputMessage('');
@@ -128,9 +120,9 @@ export default function Chat() {
   };
 
   /**
-   * Converts a timestamp into a reader-friendly relative time or localized date format.
-   * @param timestamp - Date object or ISO string of the message creation time
-   * @returns A string representing elapsed time or formatted date
+   * Transforms a date object or string into a human-readable relative time format.
+   * @param timestamp - The date to be formatted.
+   * @returns A string representing elapsed time (e.g., "5m ago") or a specific date.
    */
   const formatTimestamp = (timestamp: Date | string) => {
     const date = typeof timestamp === 'string' ? new Date(timestamp) : timestamp;
@@ -150,7 +142,6 @@ export default function Chat() {
     });
   };
 
-  // Render floating action button if the chat window is closed
   if (!isOpen) {
     return (
       <button
@@ -168,7 +159,7 @@ export default function Chat() {
       className="fixed bottom-4 right-4 z-50 w-80 h-96 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 flex flex-col"
       data-chat-container="true"
     >
-      {/* Header Section: Status Indicator & Close Action */}
+      {/* Header section with connection status indicator */}
       <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
         <div className="flex items-center gap-2">
           <div
@@ -186,7 +177,7 @@ export default function Chat() {
         </button>
       </div>
 
-      {/* Message List: Dynamic rendering of incoming and outgoing chat bubbles */}
+      {/* Main message feed */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         {messages.length === 0 ? (
           <div className="text-center text-gray-500 dark:text-gray-400 text-sm py-8">
@@ -227,7 +218,7 @@ export default function Chat() {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Footer Section: Message Input Field and Submission button */}
+      {/* Message composition and submission form */}
       <form onSubmit={handleSendMessage} className="p-4 border-t border-gray-200 dark:border-gray-700">
         <div className="flex gap-2">
           <input
