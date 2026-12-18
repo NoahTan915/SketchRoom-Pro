@@ -11,33 +11,52 @@ import {
 import { getSocket } from '../lib/socket';
 import type { ChatMessage } from '../store/slices/chatSlice';
 
+/**
+ * Chat component that facilitates real-time communication within a specific room.
+ * It manages socket event listeners, message history, and user interactions.
+ */
 export default function Chat() {
   const dispatch = useAppDispatch();
   const { messages, username, isConnected } = useAppSelector((state) => state.chat);
   const { roomId, userId } = useAppSelector((state) => state.whiteboard);
   const { user: authUser, token } = useAppSelector((state) => state.auth);
   
-  // Use authenticated username if available, otherwise use chat username
+  /** Resolved identity properties based on authentication state */
   const displayUsername = authUser?.username || username;
   const currentUserId = authUser?.id || userId || 'unknown';
+
   const [inputMessage, setInputMessage] = useState('');
   const [isOpen, setIsOpen] = useState(true);
+  
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  /**
+   * Triggers a smooth scroll to the bottom of the message list.
+   */
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  /**
+   * Automatically scroll to the latest message whenever the message array updates.
+   */
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
 
+  /**
+   * Initializes and maintains the WebSocket connection lifecycle for the chat system.
+   * Sets up listeners for connection status, message history, and incoming messages.
+   */
   useEffect(() => {
     if (!roomId) return;
 
     const socket = getSocket();
 
+    /**
+     * Emits a join event to synchronize the client with the specific room's chat channel.
+     */
     const joinChatRoom = () => {
       if (socket.connected && roomId) {
         socket.emit('join-chat-room', roomId);
@@ -65,7 +84,6 @@ export default function Chat() {
       console.error('Chat error:', error);
     });
 
-    // Join if already connected
     if (socket.connected) {
       joinChatRoom();
     }
@@ -82,6 +100,10 @@ export default function Chat() {
     };
   }, [roomId, dispatch]);
 
+  /**
+   * Processes the message submission, emitting the data via socket and resetting the input.
+   * @param e - React form event
+   */
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputMessage.trim() || !roomId || !isConnected) return;
@@ -98,6 +120,11 @@ export default function Chat() {
     inputRef.current?.focus();
   };
 
+  /**
+   * Transforms a raw timestamp into a relative human-readable string or a formatted date.
+   * @param timestamp - The Date object or ISO string to format.
+   * @returns A descriptive time string (e.g., 'Just now', '5m ago').
+   */
   const formatTimestamp = (timestamp: Date | string) => {
     const date = typeof timestamp === 'string' ? new Date(timestamp) : timestamp;
     const now = new Date();
@@ -133,7 +160,7 @@ export default function Chat() {
       className="fixed bottom-4 right-4 z-50 w-80 h-96 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 flex flex-col"
       data-chat-container="true"
     >
-      {/* Chat Header */}
+      {/* Chat Header: Displays connectivity status and close control */}
       <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
         <div className="flex items-center gap-2">
           <div
@@ -151,7 +178,7 @@ export default function Chat() {
         </button>
       </div>
 
-      {/* Messages Area */}
+      {/* Messages Area: Renders the conversation log with conditional styling for the current user */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         {messages.length === 0 ? (
           <div className="text-center text-gray-500 dark:text-gray-400 text-sm py-8">
@@ -192,7 +219,7 @@ export default function Chat() {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input Area */}
+      {/* Input Area: Handles message drafting and submission */}
       <form onSubmit={handleSendMessage} className="p-4 border-t border-gray-200 dark:border-gray-700">
         <div className="flex gap-2">
           <input
@@ -216,4 +243,3 @@ export default function Chat() {
     </div>
   );
 }
-
