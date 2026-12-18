@@ -1,0 +1,23 @@
+name: Trigger n8n AI Code Maintainer
+
+on:
+  schedule:
+    # 3일마다 미국 워싱턴 D.C. 오전 9시 (EST / UTC 14:00) 자동 실행
+    - cron: '0 14 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  call-n8n-webhook:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger n8n Workflow
+        run: |
+          curl -X POST "${{ secrets.N8N_WEBHOOK_URL }}" \
+            -H "Content-Type: application/json" \
+            -H "X-Secret-Token: ${{ secrets.N8N_AUTH_TOKEN }}" \
+            -d '{
+              "repository": "${{ github.repository }}",
+              "owner": "${{ github.repository_owner }}",
+              "branch": "main"
+            }'
+
