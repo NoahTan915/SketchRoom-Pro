@@ -1,4 +1,4 @@
-// Last AI Review: 2026-12-18T08:29:14.877-08:00
+// Last AI Review: 2026-12-18T08:47:34.113-08:00
 
 'use client';
 
@@ -14,8 +14,8 @@ import { getSocket } from '../lib/socket';
 import type { ChatMessage } from '../store/slices/chatSlice';
 
 /**
- * The primary Chat component that facilitates real-time communication within a whiteboard room.
- * It coordinates with the Redux store for state management and Socket.io for live data transmission.
+ * Chat component that manages real-time communication within a collaborative room.
+ * Handles socket events, message synchronization, and local UI state for the chat interface.
  */
 export default function Chat() {
   const dispatch = useAppDispatch();
@@ -24,8 +24,8 @@ export default function Chat() {
   const { user: authUser, token } = useAppSelector((state) => state.auth);
   
   /** 
-   * Determines the user's display identity and unique ID.
-   * Priority is given to authenticated user data over temporary session data.
+   * Determines the current user's display name and unique identifier.
+   * Prioritizes authenticated user data, falling back to local chat state or whiteboard session data.
    */
   const displayUsername = authUser?.username || username;
   const currentUserId = authUser?.id || userId || 'unknown';
@@ -37,28 +37,31 @@ export default function Chat() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   /**
-   * Executes a smooth scroll operation to ensure the latest message is visible.
+   * Scrolls the message list to the most recent entry.
    */
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
   /**
-   * Triggers the scroll-to-bottom logic whenever the messages collection changes.
+   * Triggers an automatic scroll whenever the message history changes.
    */
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
 
   /**
-   * Manages the lifecycle of the socket connection for chat-specific events.
-   * Sets up listeners for message synchronization and connection status updates.
+   * Manages the lifecycle of the socket connection for the chat module.
+   * Sets up listeners for connection status, message updates, and historical data retrieval.
    */
   useEffect(() => {
     if (!roomId) return;
 
     const socket = getSocket();
 
+    /**
+     * Emits a join event to the server for the designated room ID.
+     */
     const joinChatRoom = () => {
       if (socket.connected && roomId) {
         socket.emit('join-chat-room', roomId);
@@ -103,8 +106,8 @@ export default function Chat() {
   }, [roomId, dispatch]);
 
   /**
-   * Handles the submission of a new message.
-   * Prevents empty submissions and ensures the socket connection is active.
+   * Processes the submission of a new message.
+   * Validates input, emits the message via socket, and clears the local text buffer.
    * 
    * @param e - The form submission event.
    */
@@ -127,11 +130,10 @@ export default function Chat() {
   };
 
   /**
-   * Formats a message timestamp into a readable relative format (e.g., "5m ago").
-   * Falls back to a localized date string for older messages.
+   * Formats a timestamp into a relative time string or a localized date representation.
    * 
-   * @param timestamp - The raw date or ISO string to format.
-   * @returns A user-friendly time description.
+   * @param timestamp - The creation time of the message.
+   * @returns A human-readable string (e.g., "Just now", "2m ago", "Oct 12, 10:00 AM").
    */
   const formatTimestamp = (timestamp: Date | string) => {
     const date = typeof timestamp === 'string' ? new Date(timestamp) : timestamp;
@@ -168,7 +170,7 @@ export default function Chat() {
       className="fixed bottom-4 right-4 z-50 w-80 h-96 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 flex flex-col"
       data-chat-container="true"
     >
-      {/* Header with Connection Status */}
+      {/* Header: Displays status indicator and window controls */}
       <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
         <div className="flex items-center gap-2">
           <div
@@ -186,7 +188,7 @@ export default function Chat() {
         </button>
       </div>
 
-      {/* Message History Area */}
+      {/* Message List: Renders message bubbles with conditional alignment */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         {messages.length === 0 ? (
           <div className="text-center text-gray-500 dark:text-gray-400 text-sm py-8">
@@ -227,7 +229,7 @@ export default function Chat() {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Message Input Controls */}
+      {/* Input Area: Message composition and transmission */}
       <form onSubmit={handleSendMessage} className="p-4 border-t border-gray-200 dark:border-gray-700">
         <div className="flex gap-2">
           <input
