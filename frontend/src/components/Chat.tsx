@@ -12,46 +12,48 @@ import { getSocket } from '../lib/socket';
 import type { ChatMessage } from '../store/slices/chatSlice';
 
 /**
- * Real-time Chat Component
+ * Chat Component
  * 
- * Provides a floating chat interface integrated with Socket.io for live messaging.
- * Synchronizes with Redux for message history and connection status.
+ * Manages real-time communication within a specific room using Socket.io.
+ * Handles message synchronization, user identity resolution, and UI state for the chat window.
  */
 export default function Chat() {
   const dispatch = useAppDispatch();
   
-  // Redux state selectors
+  // Extracting chat, whiteboard, and authentication state from Redux
   const { messages, username, isConnected } = useAppSelector((state) => state.chat);
   const { roomId, userId } = useAppSelector((state) => state.whiteboard);
   const { user: authUser, token } = useAppSelector((state) => state.auth);
   
-  // Derived state for user identification
+  /**
+   * User Identity Resolution
+   * Priority: Authenticated User > Chat-specific Username > Fallback
+   */
   const displayUsername = authUser?.username || username;
   const currentUserId = authUser?.id || userId || 'unknown';
-
-  // Component local state
+  
   const [inputMessage, setInputMessage] = useState('');
   const [isOpen, setIsOpen] = useState(true);
-
-  // DOM References
+  
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   /**
-   * Automatically scrolls the message container to the most recent message.
+   * Scrolls the message list to the bottom to ensure the latest messages are visible.
    */
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  // Trigger scroll whenever the messages array updates
+  // Trigger auto-scroll whenever the message array updates
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
 
   /**
-   * Initializes Socket.io listeners and manages chat room lifecycle.
-   * Handles joining, message updates, and cleanup on unmount or room change.
+   * Socket.io Event Lifecycle
+   * Sets up listeners for connection status, message history, and incoming messages.
+   * Handles room joining/leaving logic based on the active roomId.
    */
   useEffect(() => {
     if (!roomId) return;
@@ -59,7 +61,7 @@ export default function Chat() {
     const socket = getSocket();
 
     /**
-     * Emits a request to join the specific chat room.
+     * Emits a join event to the server to subscribe to the specific room's chat.
      */
     const joinChatRoom = () => {
       if (socket.connected && roomId) {
@@ -67,6 +69,7 @@ export default function Chat() {
       }
     };
 
+    // Socket Event Listeners
     socket.on('connect', () => {
       dispatch(setChatConnected(true));
       joinChatRoom();
@@ -88,11 +91,12 @@ export default function Chat() {
       console.error('Chat error:', error);
     });
 
-    // Handle initial connection if socket is already ready
+    // Handle immediate join if the socket is already established
     if (socket.connected) {
       joinChatRoom();
     }
 
+    // Cleanup: remove listeners and notify server of departure
     return () => {
       socket.off('connect');
       socket.off('disconnect');
@@ -106,13 +110,14 @@ export default function Chat() {
   }, [roomId, dispatch]);
 
   /**
-   * Handles the submission of a new message.
-   * Sends the payload via Socket.io and clears the local input.
+   * Transmits the user's input message to the server.
    * 
-   * @param e - The form event from message submission
+   * @param e - React Form Event
    */
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
+    
+    // Prevent sending if empty, no room ID, or socket is disconnected
     if (!inputMessage.trim() || !roomId || !isConnected) return;
 
     const socket = getSocket(token);
@@ -128,10 +133,10 @@ export default function Chat() {
   };
 
   /**
-   * Transforms a raw timestamp into a human-readable relative or absolute format.
+   * Parses a timestamp and returns a human-readable relative or absolute string.
    * 
-   * @param timestamp - The date object or string to format
-   * @returns A string representing the time elapsed or a specific date
+   * @param timestamp - Date object or ISO string from the message object
+   * @returns Formatted string (e.g., "Just now", "5m ago", "Oct 12...")
    */
   const formatTimestamp = (timestamp: Date | string) => {
     const date = typeof timestamp === 'string' ? new Date(timestamp) : timestamp;
@@ -151,7 +156,7 @@ export default function Chat() {
     });
   };
 
-  // Render collapsed toggle button if chat is closed
+  // Render floating action button when chat is minimized
   if (!isOpen) {
     return (
       <button
@@ -169,7 +174,7 @@ export default function Chat() {
       className="fixed bottom-4 right-4 z-50 w-80 h-96 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 flex flex-col"
       data-chat-container="true"
     >
-      {/* Header section with connection status */}
+      {/* Header Section */}
       <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
         <div className="flex items-center gap-2">
           <div
@@ -187,7 +192,7 @@ export default function Chat() {
         </button>
       </div>
 
-      {/* Messages scroll area */}
+      {/* Scrollable Message History Area */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         {messages.length === 0 ? (
           <div className="text-center text-gray-500 dark:text-gray-400 text-sm py-8">
@@ -228,7 +233,7 @@ export default function Chat() {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Message input form */}
+      {/* Message Input Form */}
       <form onSubmit={handleSendMessage} className="p-4 border-t border-gray-200 dark:border-gray-700">
         <div className="flex gap-2">
           <input
